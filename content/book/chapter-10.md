@@ -79,7 +79,7 @@ The persistence package name identifies a storage responsibility. Its current im
 
 ### Packages show the boundaries; rules enforce them
 
-A package is a namespace and organisation mechanism. Public Java types can still be imported from another package. A folder named `domain` does not prevent a developer from constructing a console sender inside it.
+A package is a namespace and organisation mechanism. Public Java types can still be imported from another package. A folder named `domain` does not prevent a developer from constructing a console sender inside it. Java has language-level tools too: package-private access hides a type from other packages, and modules (`module-info.java`) limit which packages a module exports. Neither fits this version. `bootstrap` must construct the infrastructure classes from another package, so they have to be public, and the project does not use modules.
 
 The chapter therefore states permitted production dependencies and adds a test that examines compiled class dependencies. Tests may cross boundaries to assemble their setup and observe outcomes; their dependencies are not treated as production dependencies. Startup wiring also has a deliberate exception because it must choose concrete implementations.
 
@@ -161,9 +161,9 @@ flowchart TB
     I --> D
 ```
 
-**Figure 10.1.** Permitted source dependencies. Each box is a group of packages, and an arrow means that classes in the first group may refer to classes in the second. A missing arrow means the reference is not permitted: `Domain` refers to nothing else in the application, and `Presentation` and `Infrastructure` may not refer to each other or to `Bootstrap`. The figure shows source references only, not the order of calls. It draws the rows of the matrix in Section 10.2, including the two arrows into `Domain` from `Bootstrap` and `Presentation`.
+**Figure 10.1.** Permitted source dependencies. Each box is a group of packages, and an arrow means that classes in the first group may refer to classes in the second. A missing arrow means the reference is not permitted: `Domain` refers to nothing else in the application, and `Presentation` and `Infrastructure` may not refer to each other or to `Bootstrap`. The figure shows source references only, not the order of calls. It draws the rows of the matrix in Section 10.2, including the direct arrows into `Domain` from `Bootstrap` and `Presentation`, which are easy to overlook.
 
-The application has no arrow to infrastructure. `ReservationCoordinator` imports `ReservationRepository`, which is an application-owned contract. `InMemoryReservationRepository` imports and implements that contract. Bootstrap constructs the implementation and passes it to the coordinator.
+The application has no arrow to infrastructure. `ReservationCoordinator` imports `ReservationRepository`, which is an application-owned contract. `InMemoryReservationRepository` imports and implements that contract. Bootstrap constructs the implementation and passes it to the coordinator. This is the dependency inversion of Section 6.4 at package scale: the application defines the contract it needs, and the infrastructure package depends on that contract, so the source arrow points from the detail to the policy. The call at run time still goes from the coordinator to the repository; only the source dependency is inverted.
 
 Within application, the port package has a narrower rule: it may depend on domain types and other ports, not concrete application services. This keeps a storage contract from requiring the coordinator it exists to support.
 
@@ -207,11 +207,11 @@ The actual coordinator may obtain more than one snapshot during a request. The d
 
 This test can detect a fully qualified concrete-class reference even if no import statement was added. It does not detect reflective class names in strings, runtime configuration relationships or a semantically misplaced rule that uses only permitted types. Source review and behaviour tests remain necessary.
 
-The test requires a full Java 17 JDK with the `jdk.jdeps` module. It is part of the supplied Maven test run. Package rules are project decisions, not universal rules inferred by the analyser.
+The test requires a full Java 17 JDK with the `jdk.jdeps` module. It is part of the supplied Maven test run. Libraries such as ArchUnit express the same kinds of layer and cycle rules as test code [10]; this chapter uses `jdeps` because it ships with the JDK and adds no dependency. Package rules are project decisions, not universal rules inferred by the analyser.
 
 ### Optional comparison: Ports and Adapters
 
-The directory, sender and repository interfaces can also be discussed as ports, with infrastructure implementations as adapters. The console drives the application, while storage and notifications are collaborators the application calls. This inside/outside emphasis is consistent with Cockburn's discussion of isolating application behaviour from runtime mechanisms [4].
+The directory, sender and repository interfaces can also be discussed as ports, with infrastructure implementations as adapters. The approach distinguishes two sides. The console is on the driving (primary) side: it calls the application through the public operations of `DirectoryReservationService`. The directory, sender and repository are on the driven (secondary) side: the application calls them through ports it owns, and adapters implement those ports. Cockburn uses both pairs of terms [4]. This inside/outside emphasis is consistent with his discussion of isolating application behaviour from runtime mechanisms.
 
 The terminology provides another view of the same small program. It does not require six adapters, a hexagonal deployment topology or a new package for every method. Use it only when it clarifies which side owns the contract and which mechanism may be replaced.
 
@@ -497,7 +497,7 @@ The remaining limitations are deliberate: in-memory sequential state, existing s
 
 ## Sources and further reading
 
-Online sources 1–6 were checked on 12 October 2026, source 8 on 13 October 2026 and source 9 on 14 October 2026. The package policy, code and decision record are original teaching material.
+Online sources 1–6 were checked on 12 October 2026, source 8 on 13 October 2026, source 9 on 14 October 2026 and source 10 on 19 December 2026. The package policy, code and decision record are original teaching material.
 
 1. Fowler, M., [Presentation Domain Data Layering](https://martinfowler.com/bliki/PresentationDomainDataLayering.html). Separation of responsibilities and the application-service variation.
 2. Stafford, R., [Service Layer](https://martinfowler.com/eaaCatalog/serviceLayer.html), in Fowler's enterprise application architecture catalogue. Application operations and coordination.
@@ -508,3 +508,4 @@ Online sources 1–6 were checked on 12 October 2026, source 8 on 13 October 202
 7. Martin, R. C., *Agile Software Development: Principles, Patterns, and Practices.* Prentice Hall, 2002. The module's required text; the Week 9 reading is its principles of package design. The definitions of afferent and efferent coupling and of instability, and the package principles, are also stated in Martin's own earlier paper [9]. This chapter treats package design in Section 10.5.
 8. Evans, E., [Domain-Driven Design Reference: Definitions and Pattern Summaries](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf). Domain Language, 2015, licensed CC BY 4.0. Layered Architecture (p. 10), Entities (p. 11) and Value Objects (p. 12), with Modules and Repositories on pp. 15 and 17. A recommended companion to the Week 9 reading, which lists selected chapters of Evans's 2004 book.
 9. Martin, R. C. (2000), [Design Principles and Design Patterns](https://staff.cs.utu.fi/~jounsmed/doos_06/material/DesignPrinciplesAndPatterns.pdf). The author's own paper, hosted by the University of Turku. Its text was extracted and read on 14 October 2026: it names the reuse/release equivalence, common closure, common reuse, acyclic dependencies, stable dependencies and stable abstractions principles, and defines Ca, Ce, I and abstractness A. Its counting unit is the class, as in this chapter. It is the primary source for Section 10.5; [7] is the module's required treatment.
+10. ArchUnit project, [ArchUnit User Guide](https://www.archunit.org/userguide/html/000_Index.html). Layer checks (Section 4.6), cycle checks (Section 4.7) and JUnit integration. Cited as an alternative to the `jdeps` test; the chapter's code does not use it.
