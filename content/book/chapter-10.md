@@ -46,13 +46,13 @@ Layering is one way to narrow the responsibilities a developer must consider tog
 
 The small program already has architecture: someone chooses its dependencies, owns its state and decides when effects occur. Those decisions exist even without a server or database. The question is whether they are explicit enough to review and change.
 
-For example, the coordinator currently owns an `ArrayList` of reservations. That is easy to follow, but ties use-case orchestration to one storage mechanism. Extracting a narrow storage contract lets the chapter demonstrate dependency direction and storage ownership without inventing persistence requirements.
+For example, the coordinator currently owns an `ArrayList` of reservations. That is easy to follow, but it ties the orchestration of a use case (one thing a user can ask the system to do, such as reserving an item) to one storage mechanism. Extracting a narrow storage contract lets the chapter demonstrate dependency direction and storage ownership without inventing persistence requirements.
 
 This extraction has a cost. It creates another interface and requires a contract for ordering, snapshots and duplicate identifiers. If a program will remain a tiny script with one private list, the extraction may not be worthwhile. Here it supports the growing project's structural learning goal and a concrete, independently testable boundary.
 
 ### What must stay the same
 
-The refactoring preserves accepted and rejected reservation strings, policy limits, half-open overlap rules, directory failure distinctions, loan behaviour and notification timing. Storage still precedes notification. An expected notification failure still retains the reservation. The optional publisher still has its declared partial-failure semantics.
+The refactoring preserves accepted and rejected reservation strings, policy limits, half-open overlap rules (the `[start, end)` convention of Chapter 2), directory failure distinctions, loan behaviour and notification timing. Storage still precedes notification. An expected notification failure still retains the reservation. The optional publisher still has its declared partial-failure semantics.
 
 The Java integration surface does change. Callers import named packages. Direct `ReservationCoordinator` construction requires an additional repository argument. Command-line launchers use fully qualified names. These changes must be documented even when all user-facing demonstration transcripts remain identical.
 
@@ -130,7 +130,7 @@ The model is deliberately modest. We do not introduce a full set of Domain-Drive
 
 ### Infrastructure supplies the mechanisms
 
-The directory adapter translates the synthetic provider contract into `BorrowerDirectory`. The in-memory repository implements reservation storage. Notification adapters implement output or local callback dispatch. Their code depends on the application-owned contracts and domain types it handles.
+The directory adapter (the Adapter pattern of Chapter 8) translates the synthetic provider contract into `BorrowerDirectory`. The in-memory repository implements reservation storage. Notification adapters implement output or local callback dispatch. Their code depends on the application-owned contracts and domain types it handles.
 
 Infrastructure does not own borrower eligibility simply because it sees borrower records. Moving the seven-day limit into the directory adapter would make a policy depend on the chosen provider representation. Similarly, the repository should not send a notification when a record is added: application orchestration already determines when that effect occurs.
 
@@ -141,6 +141,10 @@ The bootstrap package chooses and connects these pieces. Its concrete imports ar
 The equipment directory from Chapter 8 is the book's data-backed collaborator, and it shows where any outside collaborator belongs, whether it is a data source or something that scores or predicts. Its contract, `BorrowerDirectory`, is owned by the application and lives in `application.port`. Its failure type, `DirectoryException`, sits beside it, because callers must tell an outage from an absent borrower. Its implementation, `LegacyDirectoryAdapter` with the provider-shaped `LegacyDirectoryClient`, lives in `infrastructure.directory` and translates provider codes into the domain's `Borrower`. Bootstrap constructs the adapter and passes it to `DirectoryReservationService`.
 
 If your team's project has a model-backed collaborator instead, it would occupy the same three positions: a narrow port with bounded outcomes and a defined failure, an adapter in infrastructure, and construction in bootstrap. The application would not import the adapter, and a test could substitute the port exactly as the directory tests do.
+
+### Placing a new class: five questions
+
+When you are unsure which package a new class belongs in, ask in this order. Does it express a rule or a piece of equipment-lending vocabulary that would still be true without Java, a console or a directory? Then it belongs in `domain`. Does it arrange other responsibilities to complete one use case, or is it a contract that a use case needs? Then it belongs in `application`, and in `application.port` if it is the contract. Does it translate to or from a technical mechanism such as a provider, a store or an output device? Then it belongs in `infrastructure`. Does it only turn an interaction into a call and the result into output? Then it belongs in `presentation`. Does it choose and connect concrete implementations? Then it belongs in `bootstrap`. If two answers seem to fit, the class probably has two responsibilities, and splitting it is better than choosing a package.
 
 ## 10.4 Which way do dependencies point, and how do we check?
 
@@ -207,7 +211,7 @@ The actual coordinator may obtain more than one snapshot during a request. The d
 
 This test can detect a fully qualified concrete-class reference even if no import statement was added. It does not detect reflective class names in strings, runtime configuration relationships or a semantically misplaced rule that uses only permitted types. Source review and behaviour tests remain necessary.
 
-The test requires a full Java 17 JDK with the `jdk.jdeps` module. It is part of the supplied Maven test run. Libraries such as ArchUnit express the same kinds of layer and cycle rules as test code [10]; this chapter uses `jdeps` because it ships with the JDK and adds no dependency. Package rules are project decisions, not universal rules inferred by the analyser.
+The test requires a full Java 17 JDK with the `jdk.jdeps` module. It is part of the supplied Maven test run, and Chapter 13 later uses it as a gate in the build pipeline. Libraries such as ArchUnit express the same kinds of layer and cycle rules as test code [10]; this chapter uses `jdeps` because it ships with the JDK and adds no dependency. Package rules are project decisions, not universal rules inferred by the analyser.
 
 ### Optional comparison: Ports and Adapters
 
@@ -237,7 +241,7 @@ Most changes touch one or two packages, which is evidence that the cuts are reas
 
 ### Package coupling: what clients depend on
 
-Coupling between packages is the number of references that cross a package boundary. Two habits keep it manageable. First, depend on a small contract where the other side may vary. The coordinator refers to `ReservationRepository`, not to the in-memory class, so changing the storage touches one package. Second, keep the package graph free of cycles. If `application` referred to `infrastructure.notification` while that package referred back to `application`, neither could be built, tested or replaced without the other. Martin calls this the Acyclic Dependencies Principle (ADP) [7][9].
+Coupling between packages is the extent to which classes in one package depend on classes in another; the counts below measure it in classes. Two habits keep it manageable. First, depend on a small contract where the other side may vary. The coordinator refers to `ReservationRepository`, not to the in-memory class, so changing the storage touches one package. Second, keep the package graph free of cycles. If `application` referred to `infrastructure.notification` while that package referred back to `application`, neither could be built, tested or replaced without the other. Martin calls this the Acyclic Dependencies Principle (ADP) [7][9].
 
 The layer matrix in Section 10.2 rules out cycles between layers by construction, because each pair of layers allows references in one direction only. It does not do so inside one layer: the matrix lets `infrastructure.directory` and `infrastructure.notification` refer to each other freely, so a cycle between those two would pass the direction test. That is why `DependencyRulesTest` has the separate cycle check.
 
@@ -266,7 +270,7 @@ Counting rules matter, because tools count differently. This book counts classes
 | `presentation` | 1 | 1 | 1 | 0.50 |
 | `bootstrap` | 7 | 0 | 7 | 1.00 |
 
-Read the table as a set of questions. `domain` has I = 0: sixteen classes outside it depend on it and it depends on nothing else in the application. That is why it should stay small and free of mechanisms, since a change there can ripple everywhere. `bootstrap` has I = 1: nothing depends on it, so it can change freely, which suits the place where concrete choices are made. Most arrows in Figure 10.1 run from a higher I to a lower one: `application` (0.31) depends on `application.port` (0.18), which depends on `domain` (0.00), and `presentation`, `infrastructure.persistence` and `infrastructure.directory` each depend on a package with a lower I.
+To check one row by hand, take `application.port`: Ca = 14 and Ce = 3, so I = 3 / (14 + 3) = 3/17, which rounds to 0.18. Now read the table as a set of questions. `domain` has I = 0: sixteen classes outside it depend on it and it depends on nothing else in the application. That is why it should stay small and free of mechanisms, since a change there can ripple everywhere. `bootstrap` has I = 1: nothing depends on it, so it can change freely, which suits the place where concrete choices are made. Most arrows in Figure 10.1 run from a higher I to a lower one: `application` (0.31) depends on `application.port` (0.18), which depends on `domain` (0.00), and `presentation`, `infrastructure.persistence` and `infrastructure.directory` each depend on a package with a lower I.
 
 One arrow does not: `infrastructure.notification` (0.30) depends on `application` (0.31), because `ConsoleNotificationSender` uses the concrete `ConfirmationFormatter` (Section 10.3). The difference is one hundredth, and the counts come from a handful of classes, so it is no defect. It is the arrow to examine first in a review, because it is the one concrete dependency that runs from a mechanism to an application class.
 
@@ -345,7 +349,7 @@ No `delete`, generic `save`, transaction manager or repository for every class i
 
 ### A port does not give you transactions
 
-A test supplies a repository whose `add` throws before appending. The exception propagates, and notification is not reached. That establishes the order for this specific failure. It does not prove that a future database failure can never occur after a write succeeded.
+A test supplies a repository stub (Section 7.5) whose `add` throws before appending. The exception propagates, and notification is not reached. That establishes the order for this specific failure. It does not prove that a future database failure can never occur after a write succeeded.
 
 Similarly, repository snapshots and duplicate-ID checks do not make count-check, conflict-check and append atomic across concurrent requests. The program remains sequential and in memory. Introducing a database would require reviewing those assumptions, not just replacing the constructor call.
 
@@ -361,7 +365,7 @@ The decision identifies the problem: construction and storage ownership were ins
 
 Its consequences include new imports, fully qualified launcher names, one additional coordinator constructor argument and a full-JDK dependency for the architecture test. These are real costs, not incidental details to hide under “clean architecture.”
 
-ADR-010 is the worked model for the book's project. On your team's project your decision will differ: a different boundary, different alternatives, different costs. Write your own record in the same form, and do not copy ADR-010's decision unless it is also yours. A record whose alternatives include “do nothing” and whose revisit trigger names an event you could observe is more useful than one that only justifies what was already done.
+ADR-010 is the worked model for the book's project, and Appendix C.5 gives a blank template with the same headings. On your team's project your decision will differ: a different boundary, different alternatives, different costs. Write your own record in the same form, and do not copy ADR-010's decision unless it is also yours. A record whose alternatives include “do nothing” and whose revisit trigger names an event you could observe is more useful than one that only justifies what was already done.
 
 ### Keeping the change reviewable
 
@@ -369,7 +373,7 @@ The code file includes a migration map, complete final sources and the decision 
 
 In a real repository, a useful review sequence separates package moves from the repository extraction and newly added checks. The supplied version is not evidence of particular Git commits or an opened pull request. Learners should record their actual sequence and review comments.
 
-A decision record should state when to revisit the choice. Here those triggers include persistence, multiple writers, structured result objects and an agreed cancellation lifecycle. They do not automatically justify building those features now.
+A decision record should state when to revisit the choice. Here those triggers include persistence, multiple writers, structured result objects and an agreed cancellation lifecycle. They do not automatically justify building those features now. Chapter 14 returns to decision records with ADR-013 and ADR-014, where a record decides to keep a feature flag and rehearse its removal instead of acting at once.
 
 ## 10.9 Peer review and preparing Milestone 3
 
