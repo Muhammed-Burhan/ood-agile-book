@@ -46,7 +46,7 @@ Layering is one way to narrow the responsibilities a developer must consider tog
 
 The small program already has architecture: someone chooses its dependencies, owns its state and decides when effects occur. Those decisions exist even without a server or database. The question is whether they are explicit enough to review and change.
 
-For example, the coordinator currently owns an ArrayList of reservations. That is easy to follow, but ties use-case orchestration to one storage mechanism. Extracting a narrow storage contract lets the chapter demonstrate dependency direction and storage ownership without inventing persistence requirements.
+For example, the coordinator currently owns an `ArrayList` of reservations. That is easy to follow, but ties use-case orchestration to one storage mechanism. Extracting a narrow storage contract lets the chapter demonstrate dependency direction and storage ownership without inventing persistence requirements.
 
 This extraction has a cost. It creates another interface and requires a contract for ordering, snapshots and duplicate identifiers. If a program will remain a tiny script with one private list, the extraction may not be worthwhile. Here it supports the growing project's structural learning goal and a concrete, independently testable boundary.
 
@@ -217,7 +217,7 @@ The terminology provides another view of the same small program. It does not req
 
 ## 10.5 Cutting packages well: cohesion, coupling and stability
 
-Section 10.4 asked which package may refer to which. This section asks whether the packages themselves are well cut. It applies three questions to the same version of the code (what changes together, what clients depend on, and whether dependencies point towards stability) and gives counts that you can reproduce.
+Section 10.4 asked which package may refer to which. This section asks whether the packages themselves are well cut. It applies four questions to the same version of the code (what changes together, what clients depend on, whether dependencies point towards stability, and whether a stable package is abstract enough to extend) and gives counts that you can reproduce.
 
 ### Package cohesion: what should change together
 
@@ -237,7 +237,7 @@ Most changes touch one or two packages, which is evidence that the cuts are reas
 
 ### Package coupling: what clients depend on
 
-Coupling between packages is the number of references that cross a package boundary. Two habits keep it manageable. First, depend on a small contract where the other side may vary. The coordinator refers to `ReservationRepository`, not to the in-memory class, so changing the storage touches one package. Second, keep the package graph free of cycles. If `application` referred to `infrastructure.notification` while that package referred back to `application`, neither could be compiled, tested or replaced without the other. Martin calls this the Acyclic Dependencies Principle (ADP) [7][9].
+Coupling between packages is the number of references that cross a package boundary. Two habits keep it manageable. First, depend on a small contract where the other side may vary. The coordinator refers to `ReservationRepository`, not to the in-memory class, so changing the storage touches one package. Second, keep the package graph free of cycles. If `application` referred to `infrastructure.notification` while that package referred back to `application`, neither could be built, tested or replaced without the other. Martin calls this the Acyclic Dependencies Principle (ADP) [7][9].
 
 The layer matrix in Section 10.2 rules out cycles between layers by construction, because each pair of layers allows references in one direction only. It does not do so inside one layer: the matrix lets `infrastructure.directory` and `infrastructure.notification` refer to each other freely, so a cycle between those two would pass the direction test. That is why `DependencyRulesTest` has the separate cycle check.
 
@@ -294,7 +294,7 @@ The rule that follows: a type that callers must catch or inspect belongs with th
 
 ### Identity is a domain decision
 
-A reservation has an identifier such as R1. Two records with that identifier refer to the same intended reservation identity even if their other data differs. Whether such disagreement represents an update or an invalid duplicate depends on the storage contract. This version uses append-only storage and rejects duplicate identifiers.
+A reservation has an identifier such as R1. Two records with that identifier refer to the same intended reservation even if their other data differs. Whether such disagreement represents an update or an invalid duplicate depends on the storage contract. This version uses append-only storage and rejects duplicate identifiers.
 
 `Reservation` remains immutable and does not override Java `equals` or `hashCode`. Consequently, two separately constructed objects with the same ID are not automatically equal through Java's inherited object equality. The repository uses the explicit identifier as its key rather than relying on object equality.
 
@@ -497,7 +497,7 @@ The remaining limitations are deliberate: in-memory sequential state, existing s
 
 ## Sources and further reading
 
-Online sources 1–6 were checked on 12 October 2026, and sources 8 and 9 on 13 October 2026. The package policy, code and decision record are original teaching material.
+Online sources 1–6 were checked on 12 October 2026, source 8 on 13 October 2026 and source 9 on 14 October 2026. The package policy, code and decision record are original teaching material.
 
 1. Fowler, M., [Presentation Domain Data Layering](https://martinfowler.com/bliki/PresentationDomainDataLayering.html). Separation of responsibilities and the application-service variation.
 2. Stafford, R., [Service Layer](https://martinfowler.com/eaaCatalog/serviceLayer.html), in Fowler's enterprise application architecture catalogue. Application operations and coordination.
